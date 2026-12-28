@@ -418,7 +418,7 @@ app.post('/api/streaming/start', verifyToken, async (req, res) => {
     }
     
     // 2. Konfigurasi dan Jalankan FFmpeg (Kembali ke satu URL RTMP)
-    const RTMP_URL = `rtmp://a.rtmps.youtube.com:443/live2/${stream_key}`;
+    const RTMP_URL = `rtmps://a.rtmps.youtube.com:443/live2/${stream_key}`;
 
     const ffmpegArgs = [
         '-re', '-stream_loop', '-1', '-i', filepath, 
