@@ -51,9 +51,13 @@ app.post('/api/auth/register', async (req, res) => {
 
         // 3. Simpan User ke Database
         const [result] = await pool.execute(
-            'INSERT INTO users (username, email, password) VALUES (?, ?, ?)',
+            'INSERT INTO users (username, email, password) SELECT ?, ?, ? FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM users)',
             [username, email, hashedPassword]
         );
+
+        if (result.affectedRows === 0) {
+            return res.status(403).json({ message: 'Registrasi sudah ditutup.' });
+        }
 
         res.status(201).json({ 
             message: 'Registrasi berhasil!', 
