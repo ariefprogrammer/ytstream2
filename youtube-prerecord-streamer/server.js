@@ -22,6 +22,7 @@ app.use(express.json()); // 🔥 WAJIB: Mem-parse JSON request body
 app.use(express.urlencoded({ extended: true })); // Opsional, untuk form biasa
 
 const { spawn } = require('child_process'); 
+const readline = require('readline');
 
 // --- 0. Konfigurasi Database MySQL (Ganti dengan kredensial Anda!) ---
 
@@ -446,8 +447,9 @@ app.post('/api/streaming/start', verifyToken, async (req, res) => {
             console.log(`[ID ${streamId}][FFmpeg STDOUT]: ${data.toString().trim()}`);
         });
 
-        ffmpegProcess.stderr.on('data', (data) => {
-            console.error(`[ID ${streamId}][FFmpeg STDERR]: ${data.toString().trim()}`);
+        // Baca per baris supaya stream key tidak terpotong antar-chunk
+        readline.createInterface({ input: ffmpegProcess.stderr }).on('line', (line) => {
+            console.error(`[ID ${streamId}][FFmpeg STDERR]: ${line.replaceAll(stream_key, '***')}`);
         });
 
         // Logic saat proses close
