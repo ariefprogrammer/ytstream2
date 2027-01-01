@@ -28,6 +28,9 @@ const VideoUpload = () => {
 
     useEffect(() => {
         fetchVideos();
+        // Perbarui status encode tiap 5 detik
+        const intervalId = setInterval(fetchVideos, 5000);
+        return () => clearInterval(intervalId);
     }, []);
 
     // --- Fungsi untuk Mengunggah Video ---
@@ -177,7 +180,7 @@ const VideoUpload = () => {
 
                     <div className="row">
                         {videos.map((vid) => (
-                            <div className="col-md-4">
+                            <div className="col-md-4" key={vid.id}>
                                 <div className="card mt-2">
                                     <div className="card-body">
                                         <h5 style={{ padding: '8px' }}>
@@ -193,6 +196,12 @@ const VideoUpload = () => {
                                             )}
                                         </h5>
                                         <p>{new Date(vid.upload_date).toLocaleDateString()}</p>
+                                        <p>
+                                            {vid.status === 'ready' && <span className='badge bg-success'>Siap disiarkan</span>}
+                                            {vid.status === 'processing' && <span className='badge bg-warning text-dark'>Sedang diproses...</span>}
+                                            {vid.status === 'pending' && <span className='badge bg-secondary'>Menunggu antrean</span>}
+                                            {vid.status === 'failed' && <span className='badge bg-danger'>Gagal diproses, upload ulang</span>}
+                                        </p>
 
                                         {editingId === vid.id ? (
                                             // Mode Edit

@@ -36,6 +36,8 @@ const dbConfig = {
 // Buat koneksi pool yang dapat digunakan kembali
 const pool = mysql.createPool(dbConfig);
 
+const encoder = require('./encoder')(pool);
+
 // register
 app.post('/api/auth/register', async (req, res) => {
     const { username, email, password } = req.body;
@@ -280,6 +282,7 @@ app.post('/api/videos/upload', verifyToken, upload.single('videoFile'), async (r
       'INSERT INTO videos (title, filepath) VALUES (?, ?)',
       [title || req.file.filename, filepath]
     );
+    encoder.pump(); // status awal 'pending', diproses di latar belakang
 
     // Ambil data yang baru di-insert untuk ditampilkan ke user
     const [newVideo] = await pool.execute('SELECT * FROM videos WHERE id = ?', [result.insertId]);
@@ -299,7 +302,7 @@ app.post('/api/videos/upload', verifyToken, upload.single('videoFile'), async (r
 // --- 5. Endpoint Tambahan: Daftar Video ---
 app.get('/api/videos', verifyToken, async (req, res) => {
     try {
-        const [rows] = await pool.execute('SELECT id, title, upload_date FROM videos ORDER BY id DESC');
+        const [rows] = await pool.execute('SELECT id, title, upload_date, status FROM videos ORDER BY id DESC');
         res.status(200).json(rows);
     } catch (error) {
         console.error('Error saat mengambil daftar video:', error);
@@ -349,7 +352,7 @@ app.delete('/api/videos/:id', verifyToken, async (req, res) => {
     let connection;
     try {
         // 1. Ambil path file video dari database
-        const [videoRows] = await pool.execute('SELECT filepath FROM videos WHERE id = ?', [videoId]);
+        const [videoRows] = await pool.execute('SELECT filepath, ready_path FROM videos WHERE id = ?', [videoId]);
         
         if (videoRows.length === 0) {
             return res.status(404).json({ message: 'Video tidak ditemukan di database.' });
@@ -364,6 +367,10 @@ app.delete('/api/videos/:id', verifyToken, async (req, res) => {
             // Ini seharusnya tidak terjadi karena sudah dicek di langkah 1
             return res.status(404).json({ message: 'Video tidak ditemukan di database.' });
         }
+
+        // Hentikan encode yang sedang berjalan dan hapus hasil encode
+        encoder.cancel(videoId);
+        if (videoRows[0].ready_path) fs.rmSync(videoRows[0].ready_path, { force: true });
 
         // 3. Hapus file fisik dari folder 'uploads/'
         // Menggunakan fs.unlink untuk menghapus file
@@ -398,12 +405,15 @@ app.post('/api/streaming/start', verifyToken, async (req, res) => {
 
     // 1. Dapatkan filepath dan Buat Entri Database
     try {
-        const [videoRows] = await pool.execute('SELECT filepath FROM videos WHERE id = ?', [video_id]);
+        const [videoRows] = await pool.execute('SELECT ready_path, status FROM videos WHERE id = ?', [video_id]);
         
         if (videoRows.length === 0) {
             return res.status(404).json({ message: 'Video tidak ditemukan di server.' });
         }
-        filepath = videoRows[0].filepath;
+        if (videoRows[0].status !== 'ready') {
+            return res.status(409).json({ message: 'Video belum siap disiarkan.' });
+        }
+        filepath = videoRows[0].ready_path;
         
         // Simpan status stream ke database dan dapatkan ID-nya
         const [result] = await pool.execute(
@@ -421,12 +431,8 @@ app.post('/api/streaming/start', verifyToken, async (req, res) => {
     const RTMP_URL = `rtmps://a.rtmps.youtube.com:443/live2/${stream_key}`;
 
     const ffmpegArgs = [
-        '-re', '-stream_loop', '-1', '-i', filepath, 
-        '-c:v', 'libx264', '-preset', 'veryfast', '-b:v', '3000k', 
-        '-maxrate', '3000k', '-bufsize', '6000k', '-pix_fmt', 'yuv420p', 
-        '-g', '50', '-c:a', 'aac', '-b:a', '160k', '-ar', '44100', 
-        '-f', 'flv', '-reconnect', '1', '-reconnect_streamed', '1', 
-        '-reconnect_delay_max', '5', RTMP_URL
+        '-re', '-stream_loop', '-1', '-i', filepath,
+        '-c', 'copy', '-f', 'flv', RTMP_URL
     ];
 
     try {
@@ -604,4 +610,5 @@ app.get('/api/streaming/status', verifyToken, (req, res) => {
 app.listen(PORT, () => {
   console.log(`Server Backend berjalan di http://localhost:${PORT}`);
   console.log('Pastikan FFmpeg sudah terinstal!');
+  encoder.start();
 });

@@ -17,11 +17,11 @@ const StreamControl = () => {
     const fetchVideos = async () => {
         try {
             const response = await api.get(`/videos`);
-            setVideos(response.data);
-            if (response.data.length > 0 && !selectedVideoId) {
-                // Pilih video pertama sebagai default jika belum ada yang terpilih
-                setSelectedVideoId(response.data[0].id);
-            }
+            const ready = response.data.filter((v) => v.status === 'ready');
+            setVideos(ready);
+            // Pertahankan pilihan user; kalau tidak ada, pilih video siap pertama
+            setSelectedVideoId((prev) =>
+                ready.some((v) => String(v.id) === String(prev)) ? prev : (ready[0]?.id ?? ''));
         } catch (error) {
             console.error("Gagal mengambil daftar video:", error);
             setStatusMessage("Error saat memuat daftar video.");
@@ -44,7 +44,7 @@ const StreamControl = () => {
         fetchActiveStreams();
         
         // Polling: Ambil status stream setiap 5 detik
-        const intervalId = setInterval(fetchActiveStreams, 5000); 
+        const intervalId = setInterval(() => { fetchActiveStreams(); fetchVideos(); }, 5000);
         return () => clearInterval(intervalId); // Cleanup interval saat komponen di-unmount
     }, []);
 
